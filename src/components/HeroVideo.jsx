@@ -1,7 +1,10 @@
 import { useRef } from 'react'
 import useVideoScrub from '../hooks/useVideoScrub.js'
 
-const HERO_VIDEO = '/media/raccoon-hero.mp4'
+// Same footage as the uploaded raccoon-hero.mp4, re-encoded for scrubbing:
+// a keyframe every 4th frame and the index at the front of the file, so a
+// finger drag can land on any frame without waiting on a decode chain.
+const HERO_VIDEO = '/media/raccoon-hero-scrub.mp4'
 
 /**
  * The hero backdrop: the uploaded raccoon footage, muted and inline, never

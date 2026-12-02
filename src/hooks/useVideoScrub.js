@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 
 const AXIS_LOCK_PX = 8 // movement needed before the gesture's axis is decided
-const MIN_SEEK_DELTA = 0.03 // seconds — smaller jumps are not worth a seek
-const SEEK_EASE = 0.35 // how quickly the playhead catches the drag target
+const MIN_SEEK_DELTA = 0.02 // seconds — smaller jumps are not worth a seek
 const TRAVEL_RATIO = 0.85 // dragging this share of the hero width covers the clip
 const MILESTONES = 4 // haptic ticks across the timeline
 
@@ -15,6 +14,9 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
  * Nothing else can move the playhead: there are no global listeners, no
  * scroll, timer or animation hooks, and no playback at all — the video is
  * paused when its metadata arrives and again the moment a gesture ends.
+ *
+ * Seeks are coalesced into one write per animation frame and skipped while a
+ * previous seek is still in flight, which keeps Android Chrome responsive.
  */
 export default function useVideoScrub(videoRef, surfaceRef) {
   const [ready, setReady] = useState(false)
@@ -35,6 +37,8 @@ export default function useVideoScrub(videoRef, surfaceRef) {
 
     const duration = () =>
       Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0
+
+    const maxTime = (total) => Math.max(0, total - 0.05)
 
     const stopLoop = () => {
       if (frame) {
@@ -65,22 +69,19 @@ export default function useVideoScrub(videoRef, surfaceRef) {
     // it is immediately undone: this video never plays on its own.
     const handlePlay = () => video.pause()
 
-    // One eased seek per animation frame, only while a drag is in progress.
+    // One seek per animation frame, and never on top of an in-flight seek.
     const seekStep = () => {
       frame = 0
       const total = duration()
-      if (total) {
-        const delta = target - video.currentTime
-        if (Math.abs(delta) > MIN_SEEK_DELTA) {
-          if (!video.seeking) {
-            video.currentTime = clamp(
-              video.currentTime + delta * SEEK_EASE,
-              0,
-              Math.max(0, total - 0.05),
-            )
-          }
-          frame = window.requestAnimationFrame(seekStep)
-        }
+      if (!total) return
+
+      if (video.seeking) {
+        frame = window.requestAnimationFrame(seekStep)
+        return
+      }
+
+      if (Math.abs(target - video.currentTime) > MIN_SEEK_DELTA) {
+        video.currentTime = clamp(target, 0, maxTime(total))
       }
     }
 
@@ -126,7 +127,8 @@ export default function useVideoScrub(videoRef, surfaceRef) {
 
       const width = surface.clientWidth || window.innerWidth || 1
       const secondsPerPixel = total / Math.max(1, width * TRAVEL_RATIO)
-      target = clamp(startTime + dx * secondsPerPixel, 0, Math.max(0, total - 0.05))
+      // Right drags the playhead forward, left drags it back.
+      target = clamp(startTime + dx * secondsPerPixel, 0, maxTime(total))
       scheduleSeek()
 
       const nextMilestone = Math.round((target / total) * MILESTONES)
@@ -145,9 +147,19 @@ export default function useVideoScrub(videoRef, surfaceRef) {
           /* already released */
         }
       }
+
+      const total = duration()
+      if (lockedAxis === 'x' && total && !video.seeking) {
+        // Land on the frame under the finger, then hold it.
+        const delta = target - video.currentTime
+        if (Math.abs(delta) > MIN_SEEK_DELTA) {
+          video.currentTime = clamp(target, 0, maxTime(total))
+        }
+      }
+
       pointerId = null
       lockedAxis = null
-      freeze() // release = pause on the frame the visitor stopped at
+      freeze()
     }
 
     video.addEventListener('loadedmetadata', handleMetadata)
