@@ -5,17 +5,21 @@ const HERO_VIDEO = '/media/raccoon-hero.mp4'
 
 /**
  * The hero backdrop: the uploaded raccoon footage, muted and inline, never
- * played — its timeline is driven entirely by the visitor's horizontal motion.
+ * played — its timeline moves only while the visitor drags horizontally.
+ * `surfaceRef` is the hero element that receives those drag gestures.
  */
-export default function HeroVideo() {
+export default function HeroVideo({ surfaceRef }) {
   const videoRef = useRef(null)
-  const ready = useVideoScrub(videoRef)
+  const ready = useVideoScrub(videoRef, surfaceRef)
 
   return (
     <video
       ref={videoRef}
       className={ready ? 'hero__video is-ready' : 'hero__video'}
       src={HERO_VIDEO}
+      autoPlay={false}
+      loop={false}
+      controls={false}
       muted
       playsInline
       preload="auto"

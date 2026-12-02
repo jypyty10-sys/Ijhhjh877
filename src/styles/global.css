@@ -68,6 +68,9 @@ body {
   isolation: isolate;
   /* Horizontal gestures reach the scrubber, vertical scrolling stays native. */
   touch-action: pan-y;
+  /* A drag scrubs the footage instead of selecting the headline. */
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .hero__video {

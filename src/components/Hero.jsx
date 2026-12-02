@@ -1,10 +1,13 @@
+import { useRef } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import HeroVideo from './HeroVideo.jsx'
 
 export default function Hero() {
+  const heroRef = useRef(null)
+
   return (
-    <header className="hero">
-      <HeroVideo />
+    <header className="hero" ref={heroRef}>
+      <HeroVideo surfaceRef={heroRef} />
       <div className="hero__scrim" aria-hidden="true" />
 
       <div className="hero__content">
