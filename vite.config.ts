@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 import base44 from '@base44/vite-plugin'
 
 // The preview proxy reaches the dev server through a per-sandbox hostname, so
@@ -17,7 +18,7 @@ const previewHosts =
 // sandbox nothing is pinned and the normal server config above applies.
 const restorePreviewPort = () => ({
   name: 'ai-webforge:preview-port',
-  apply: 'serve',
+  apply: 'serve' as const,
   config: () =>
     process.env.BASE44_SANDBOX_HOST_DOMAIN ? { server: { port: 3000, strictPort: true } } : {},
 })
@@ -25,6 +26,7 @@ const restorePreviewPort = () => ({
 export default defineConfig({
   plugins: [
     react(),
+    tailwindcss(),
     base44({
       hmrNotifier: true,
       navigationNotifier: true,
