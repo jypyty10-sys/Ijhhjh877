@@ -363,18 +363,42 @@ button {
   }
 }
 
-.hero-santa {
+.hero-santa-video {
   position: absolute;
   left: 50%;
   bottom: 0;
-  width: auto;
-  height: min(88%, 720px);
+  height: min(80%, 640px);
+  aspect-ratio: 9 / 16;
   z-index: 3;
+  overflow: hidden;
   transform: translateX(-50%);
   animation: santaIn 1.35s cubic-bezier(0.2, 0.8, 0.25, 1) both 0.12s;
-  filter: drop-shadow(0 26px 42px rgba(96, 8, 14, 0.38));
-  pointer-events: none;
+  cursor: grab;
+  touch-action: none;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  /* dissolve the clip's own red backdrop into the hero red — no visible frame */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 11%, #000 100%),
+    linear-gradient(to right, transparent 0%, #000 9%, #000 91%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 11%, #000 100%),
+    linear-gradient(to right, transparent 0%, #000 9%, #000 91%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+.hero-santa-video.is-dragging {
+  cursor: grabbing;
+}
+
+.hero-santa-video video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: transparent;
+  pointer-events: none;
 }
 
 @keyframes santaIn {
@@ -1786,8 +1810,8 @@ textarea.input {
    ========================================================================== */
 
 @media (max-width: 1080px) {
-  .hero-santa {
-    height: min(84%, 620px);
+  .hero-santa-video {
+    height: min(76%, 560px);
   }
 
   .hero-aside {
@@ -1830,12 +1854,12 @@ textarea.input {
     font-size: clamp(46px, 17vw, 120px);
   }
 
-  .hero-santa {
+  .hero-santa-video {
     position: static;
     transform: none;
-    width: min(76%, 340px);
+    width: min(86%, 340px);
     height: auto;
-    margin-top: clamp(-58px, -7vw, -18px);
+    margin-top: clamp(-40px, -5vw, -10px);
     animation: santaInFlow 1.2s cubic-bezier(0.2, 0.8, 0.25, 1) both 0.1s;
   }
 
@@ -1917,9 +1941,9 @@ textarea.input {
     font-size: 12.5px;
   }
 
-  .hero-santa {
-    width: min(84%, 320px);
-    margin-top: clamp(-46px, -8vw, -16px);
+  .hero-santa-video {
+    width: min(88%, 330px);
+    margin-top: clamp(-34px, -6vw, -12px);
   }
 
   .hero-aside {

@@ -1,5 +1,6 @@
 import { state } from '../api.js';
 import { icon, snow, footer } from '../ui.js';
+import { mountSantaVideo } from '../santa-video.js';
 
 const scenery = () => `
   <svg viewBox="0 0 1200 760" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
@@ -72,8 +73,11 @@ export function landing(root) {
 
       <div class="hero-stage">
         <h1 class="hero-title">Secret Santa</h1>
-        <img class="hero-santa" src="/assets/santa.webp" width="1400" height="1750"
-             alt="Santa Claus with round glasses and a big white beard" fetchpriority="high" decoding="async" />
+        <div class="hero-santa-video" data-santa-video role="group"
+             aria-label="Santa Claus turning his head — drag left or right to turn it yourself">
+          <video src="/assets/santa-rotation.mp4" muted playsinline loop preload="auto" autoplay
+                 disablepictureinpicture disableremoteplayback aria-hidden="true"></video>
+        </div>
         ${deco()}
 
         <aside class="hero-aside">
@@ -128,4 +132,6 @@ export function landing(root) {
 
   const title = root.querySelector('.hero-title');
   if (title) title.setAttribute('aria-label', 'Secret Santa');
+
+  mountSantaVideo(root.querySelector('[data-santa-video]'));
 }
