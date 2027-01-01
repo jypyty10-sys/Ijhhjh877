@@ -75,7 +75,7 @@ export function landing(root) {
         <h1 class="hero-title">Secret Santa</h1>
         <div class="hero-santa-video" data-santa-video role="group"
              aria-label="Santa Claus turning his head — drag left or right to turn it yourself">
-          <video src="/assets/santa-rotation.mp4" muted playsinline loop preload="auto" autoplay
+          <video src="/assets/santa-rotation.mp4" muted playsinline preload="auto"
                  disablepictureinpicture disableremoteplayback aria-hidden="true"></video>
         </div>
         ${deco()}

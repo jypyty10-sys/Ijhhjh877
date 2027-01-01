@@ -1,85 +1,103 @@
 /**
- * Interactive Santa video.
+ * Manually controlled Santa clip.
  *
- * The 8 second clip loops on its own. Touching or dragging the character
- * pauses playback and scrubs the timeline in either direction, wrapping around
- * endlessly. Seeks are funnelled through a single in-flight request so a fast
- * drag can never queue hundreds of them.
+ * The clip NEVER plays on its own: it stays paused and only a pointer drag
+ * changes the displayed frame, exactly like orbiting a 3D model with a finger.
+ *
+ * The drag drives an unbounded virtual timeline in seconds. That value is
+ * folded onto the clip with a modulo, so the user can keep dragging in either
+ * direction forever without hitting an end. Every frame request is funnelled
+ * through one in-flight seek (plus the latest pending target), so a fast drag
+ * can never flood the decoder.
  */
 
-const DURATION = 8;
-const SECONDS_PER_PIXEL = 0.02; // ~400px of travel for a full turn
-const MIN_STEP = 1 / 48; // half a frame at 24fps — smaller moves are noise
+const SECONDS_PER_PIXEL = 0.02; // ~400px of travel for a full turn of the clip
+const MIN_STEP = 1 / 96; // a quarter frame at 24fps — smaller moves are noise
+const SEEK_WATCHDOG = 400; // ms before a lost `seeked` event is forgiven
 
 export function mountSantaVideo(container) {
   const video = container ? container.querySelector('video') : null;
-  if (!video) return;
+  if (!video) return () => {};
 
   video.muted = true;
+  video.autoplay = false;
+  video.loop = false;
+  video.pause();
 
+  let duration = 0;
+  let virtual = 0; // unbounded drag position, in seconds
+  let target = 0; // latest requested time, folded into the clip
   let dragging = false;
   let pointerId = null;
   let lastX = 0;
-  let targetTime = 0;
-  let isSeeking = false;
-  let pendingTime = null;
+  let seeking = false;
   let frame = 0;
-  let resumeAfterSeek = false;
+  let watchdog = 0;
+  let disposed = false;
 
-  const wrap = (time) => ((time % DURATION) + DURATION) % DURATION;
-
-  const play = () => {
-    const started = video.play();
-    if (started && typeof started.catch === 'function') started.catch(() => {});
+  const wrap = (time) => {
+    if (!duration) return 0;
+    return ((time % duration) + duration) % duration;
   };
 
-  const seek = (time) => {
-    if (video.readyState === 0) return;
-    if (isSeeking) {
-      pendingTime = time;
+  const clearWatchdog = () => {
+    if (watchdog) {
+      clearTimeout(watchdog);
+      watchdog = 0;
+    }
+  };
+
+  // Single in-flight seek: anything newer is remembered in `target` and applied
+  // as soon as the current seek reports back.
+  const seekTarget = () => {
+    if (disposed || seeking || !duration) return;
+    if (Math.abs(target - video.currentTime) < MIN_STEP) return;
+    seeking = true;
+    try {
+      video.currentTime = target;
+    } catch {
+      seeking = false;
       return;
     }
-    isSeeking = true;
-    video.currentTime = time;
+    clearWatchdog();
+    watchdog = setTimeout(() => {
+      watchdog = 0;
+      seeking = false;
+      seekTarget();
+    }, SEEK_WATCHDOG);
+  };
+
+  const tick = () => {
+    frame = 0;
+    seekTarget();
+  };
+
+  const requestFrame = () => {
+    if (!frame) frame = requestAnimationFrame(tick);
   };
 
   const onSeeked = () => {
-    isSeeking = false;
-    if (pendingTime !== null) {
-      const next = pendingTime;
-      pendingTime = null;
-      if (Math.abs(next - video.currentTime) >= MIN_STEP) {
-        isSeeking = true;
-        video.currentTime = next;
-        return;
-      }
-    }
-    if (resumeAfterSeek && !dragging) {
-      resumeAfterSeek = false;
-      play();
-    }
-  };
-
-  const flush = () => {
-    frame = 0;
-    if (!dragging) return;
-    if (Math.abs(targetTime - video.currentTime) < MIN_STEP) return;
-    seek(targetTime);
+    seeking = false;
+    clearWatchdog();
+    seekTarget(); // pick up whatever the pointer asked for mid-seek
   };
 
   const onPointerDown = (event) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
-    dragging = true;
+    if (pointerId !== null) return;
     pointerId = event.pointerId;
+    dragging = true;
     lastX = event.clientX;
-    targetTime = wrap(video.currentTime);
-    resumeAfterSeek = false;
+    video.pause();
+    // Continue from the frame that is actually on screen (or the one the last
+    // drag asked for, when a seek is still in flight).
+    virtual = seeking ? target : wrap(video.currentTime || 0);
+    target = virtual;
     try {
       container.setPointerCapture(event.pointerId);
     } catch {
-      /* pointer capture is a nicety, dragging still works without it */
+      /* pointer capture is a nicety; dragging still works without it */
     }
-    video.pause();
     container.classList.add('is-dragging');
     event.preventDefault();
   };
@@ -87,10 +105,11 @@ export function mountSantaVideo(container) {
   const onPointerMove = (event) => {
     if (!dragging || event.pointerId !== pointerId) return;
     const delta = event.clientX - lastX;
-    if (Math.abs(delta) < 0.4) return;
+    if (!delta) return;
     lastX = event.clientX;
-    targetTime = wrap(targetTime + delta * SECONDS_PER_PIXEL);
-    if (!frame) frame = requestAnimationFrame(flush);
+    virtual += delta * SECONDS_PER_PIXEL;
+    target = wrap(virtual);
+    requestFrame();
     event.preventDefault();
   };
 
@@ -98,9 +117,11 @@ export function mountSantaVideo(container) {
     if (!dragging || (event && event.pointerId !== pointerId)) return;
     dragging = false;
     container.classList.remove('is-dragging');
-    if (pointerId !== null && container.hasPointerCapture && container.hasPointerCapture(pointerId)) {
+    if (pointerId !== null) {
       try {
-        container.releasePointerCapture(pointerId);
+        if (container.hasPointerCapture && container.hasPointerCapture(pointerId)) {
+          container.releasePointerCapture(pointerId);
+        }
       } catch {
         /* already released */
       }
@@ -110,35 +131,55 @@ export function mountSantaVideo(container) {
       cancelAnimationFrame(frame);
       frame = 0;
     }
-    if (Math.abs(targetTime - video.currentTime) >= MIN_STEP) {
-      resumeAfterSeek = true;
-      seek(targetTime);
-    }
-    if (!resumeAfterSeek) play();
+    // Settle on the exact frame the finger stopped at, then stay frozen there.
+    seekTarget();
   };
+
+  const onLoadedMetadata = () => {
+    duration = video.duration && Number.isFinite(video.duration) ? video.duration : 0;
+    virtual = 0;
+    target = 0;
+    try {
+      video.currentTime = 0; // paint the opening frame while paused
+    } catch {
+      /* nothing to paint yet */
+    }
+  };
+
+  // Defensive: some mobile browsers ignore `autoplay=false` heuristics.
+  const keepPaused = () => {
+    if (!video.paused) video.pause();
+  };
+
+  const preventDrag = (event) => event.preventDefault();
 
   container.addEventListener('pointerdown', onPointerDown);
   container.addEventListener('pointermove', onPointerMove);
   container.addEventListener('pointerup', endDrag);
   container.addEventListener('pointercancel', endDrag);
   container.addEventListener('lostpointercapture', endDrag);
-  container.addEventListener('dragstart', (event) => event.preventDefault());
+  container.addEventListener('dragstart', preventDrag);
+  container.addEventListener('contextmenu', preventDrag);
   video.addEventListener('seeked', onSeeked);
-  video.addEventListener('loadedmetadata', () => seek(targetTime), { once: true });
+  video.addEventListener('play', keepPaused);
+  if (video.readyState >= 1) onLoadedMetadata();
+  else video.addEventListener('loadedmetadata', onLoadedMetadata, { once: true });
 
-  // Browsers may refuse autoplay until the visitor interacts: retry once.
-  const gestures = ['pointerdown', 'touchstart', 'keydown', 'click'];
-  const stopRetrying = () => gestures.forEach((type) => window.removeEventListener(type, onGesture));
-  const onGesture = () => {
-    if (!video.isConnected) {
-      stopRetrying();
-      return;
-    }
-    if (!dragging && video.paused) play();
-    if (!video.paused) stopRetrying();
+  return () => {
+    disposed = true;
+    clearWatchdog();
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    container.removeEventListener('pointerdown', onPointerDown);
+    container.removeEventListener('pointermove', onPointerMove);
+    container.removeEventListener('pointerup', endDrag);
+    container.removeEventListener('pointercancel', endDrag);
+    container.removeEventListener('lostpointercapture', endDrag);
+    container.removeEventListener('dragstart', preventDrag);
+    container.removeEventListener('contextmenu', preventDrag);
+    video.removeEventListener('seeked', onSeeked);
+    video.removeEventListener('play', keepPaused);
+    video.removeEventListener('loadedmetadata', onLoadedMetadata);
+    video.pause();
   };
-  gestures.forEach((type) => window.addEventListener(type, onGesture, { passive: true }));
-  video.addEventListener('playing', stopRetrying, { once: true });
-
-  play();
 }
